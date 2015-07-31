@@ -10,163 +10,29 @@ Android Material Design新增了一个新的库，可以从bitmap位图取出几
 
 [Palette – the new API for Android](http://www.willowtreeapps.com/blog/palette-the-new-api-for-android/)
 
-Palette is incredibly easy to use (which is understandable considering it was written by Chris Banes who is superb at API design) and we’ll write a simple app which will extract key colours from images and display them over the selected image.
+第一部分的源码在这[here](https://bitbucket.org/StylingAndroid/palette/src/43265bd89cde041455531813d77551353a449812/?at=Part1).　调色板Palette非常易用，这部分代码是一个简单程序，从图片取出关键颜色，并显示在图片上．
 
-Before we begin, one word of warning: Palette is packaged within a support library which will provide backwards compatibility to API 7. However, at the time of working, out is still a Release Candidate build within the Android-L developer preview, and requires minSdkVersion 'L' in order to run. Once it is fully released I expect this restriction to be removed.
+调色板Palette是在Android L引入的，现已经打包进support design库，向后兼容回API 7．
 
-Warning out of the way, let’s move on to the code. First the layout we’ll use which consists of an ImageView and then a table of View objects which will display the various colours:
+看代码．布局上包含一个显示图片的ImageView和一个表格排列的View对象以显示调色版从图片取到的各种颜色：
 
-Within the Java code we’ll use a typical onCreate() method which inflates the layout and obtains references to the Views, and we also create and handle an ActionBar menu containing a single action to open an image.
+按照Android惯例，在onCreate函数里从布局文件里取得各个View的引用，另外使用ActionBar的菜单项来打开图片．（喜欢使用注入的，可以考虑ButterKnife库，在声明时即绑定对各个View的引用，在onCreate里调用ButterKnife.bind(activity)来完成同样的工作）．
 
-`public class PaletteActivity extends Activity {
-    private static final int SELECT_IMAGE = 1;
-    public static final String IMAGE_MIME_TYPE = "image/*";
+第一个要解释的点是在ActionBar上打开图片，直接调用系统的选文件功能．不是因为开发者犯懒（当安卓已经有丰富多彩的文件选择程序后，自己重新发明轮子毛意思），而是用户提供一致性，所有应用都使用一个标准的文件选取机制，对用户而言学习的成本要小很多．
 
-    private ImageView imageView;
-    private View paletteOverlay;
-    private View normalVibrant;
-    private View lightVibrant;
-    private View darkVibrant;
-    private View normalMuted;
-    private View lightMuted;
-    private View darkMuted;
+另一个点是在异步任务加载图片．
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_palette);
-        imageView = (ImageView) findViewById(R.id.image);
-        paletteOverlay = findViewById(R.id.palette_overlay);
-        normalVibrant = findViewById(R.id.normal_vibrant);
-        lightVibrant = findViewById(R.id.light_vibrant);
-        darkVibrant = findViewById(R.id.dark_vibrant);
-        normalMuted = findViewById(R.id.normal_muted);
-        lightMuted = findViewById(R.id.light_muted);
-        darkMuted = findViewById(R.id.dark_muted);
-    }
+我们用一个弱引用WeakReference保证Activity在他自己的自然生命周期结束时可以释放，不会导致上下文泄露（如用户退出Activity)．调色板加载的时间很短，不会真有什么问题，但对上下问泄露做保护总是值得做的，没什么好说的．
 
-    @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        getMenuInflater().inflate(R.menu.palette, menu);
-        return true;
-    }
+一旦位图加载完成，就可以从中取出调色板Palette信息，且听下回分解．
 
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        int id = item.getItemId();
-        if (id == R.id.action_open) {
-            Intent intent = new Intent();
-            intent.setType(IMAGE_MIME_TYPE);
-            intent.setAction(Intent.ACTION_GET_CONTENT);
-            startActivityForResult(Intent.createChooser(intent,
-                    getString(R.string.select_image)), SELECT_IMAGE);
-            return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
+第二部分源码在[在此](https://bitbucket.org/StylingAndroid/palette/src/eba5e52ba2cbf0ce2611afeeba24834f7f2bfdef/?at=Part2)
+上一章讲到调色板Palette库能让我们从位图中取出颜色信息，也完成了打开图片．本章来看怎么从图片取出颜色信息．
 
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (resultCode == RESULT_OK && requestCode == SELECT_IMAGE) {
-            Uri selectedImageUri = data.getData();
-            loadBitmap(selectedImageUri);
-        }
-    }
-    .
-    .
-    .
-}`
+首先，在设置位图的函数里，创建调色板． Palette.generateAsync(bitmap, PaletteListener.newInstance(activity));
 
-The first point worthy of explanation is the image selection which is initiated in response to the use clicking the Open button in the ActionBar. The Android framework contains a file selection interface and we’ll use this. The reasoning for this is not developer laziness (although there’s no point in reinventing the wheel particularly when the Android file selector is pretty feature rich!), but to provide consistency to the user. If all apps use a standard mechanism for selecting files then it makes things much easier for users.
+虽然可以在异步任务加载图片时调用调色板Palette的同步方法，我们在此选用看起来更直白的异步方法版本，　传入俩参数：位图对象已从它上面取色，和异步回调对象（实现了PaletteListener接口）
 
-To do this we use startActivityForResult to kick of the file selection and we get a callback once the file selection is complete:
+加载调色板的异步任务在onPostExecute()里调用回调的onGenerated()方法，这个方法检查activity还没释放回收时，调用setPalette()把调色板对象设置给activity.
 
-`public class PaletteActivity extends Activity {
-    private static final int SELECT_IMAGE = 1;
-    public static final String IMAGE_MIME_TYPE = "image/*";
-    .
-    .
-    .
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        int id = item.getItemId();
-        if (id == R.id.action_open) {
-            Intent intent = new Intent();
-            intent.setType(IMAGE_MIME_TYPE);
-            intent.setAction(Intent.ACTION_GET_CONTENT);
-            startActivityForResult(Intent.createChooser(intent,
-                    getString(R.string.select_image)), SELECT_IMAGE);
-            return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
-
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (resultCode == RESULT_OK && requestCode == SELECT_IMAGE) {
-            Uri selectedImageUri = data.getData();
-            loadBitmap(selectedImageUri);
-        }
-    }
-
-    private void loadBitmap(Uri selectedImageUri) {
-        ImageLoadTask imageLoadTask = ImageLoadTask.newInstance(this);
-        imageLoadTask.execute(selectedImageUri);
-    }
-
-    public void setBitmap(Bitmap bitmap) {
-        imageView.setImageBitmap(bitmap);
-    }
-
-    public void showError(int errorId) {
-        String error = getString(errorId);
-        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
-    }
-}`
-
-Next we need to load the BitmapBitmap in a simple AsyncTask:
-
-`class ImageLoadTask extends AsyncTask<Uri, Void, Bitmap> {
-    private final WeakReference<PaletteActivity> activityWeakReference;
-
-    public static ImageLoadTask newInstance(PaletteActivity activity) {
-        WeakReference<PaletteActivity> activityWeakReference = new WeakReference<PaletteActivity>(activity);
-        return new ImageLoadTask(activityWeakReference);
-    }
-
-    ImageLoadTask(WeakReference<PaletteActivity> activityWeakReference) {
-        this.activityWeakReference = activityWeakReference;
-    }
-
-    @Override
-    protected Bitmap doInBackground(Uri... uris) {
-        PaletteActivity activity = activityWeakReference.get();
-        Bitmap bitmap = null;
-        if (activity != null && uris.length > 0) {
-            try {
-                bitmap = MediaStore.Images.Media.getBitmap(activity.getContentResolver(), uris[0]);
-            } catch (Exception e) {
-                return null;
-            }
-        }
-        return bitmap;
-    }
-
-    @Override
-    protected void onPostExecute(Bitmap bitmap) {
-        super.onPostExecute(bitmap);
-        PaletteActivity activity = activityWeakReference.get();
-        if (activity != null) {
-            if (bitmap != null) {
-                activity.setBitmap(bitmap);
-            } else {
-                activity.showError(R.string.load_error);
-            }
-        }
-    }
-}`
-
-We hold a WeakReference to PaletteActivity to ensure that we cannot leak a Context by holding a reference to it beyond its natural life-cycle (i.e. if the user exits the Activity). The Palette loading will be fairly short lived so really this shouldn’t be a problem, but it’s always worth protecting against Context-leaks, nonetheless.
-
-Once the Bitmap load is complete, we can extract the Palette information which we’ll look at in the next article in this series.
-
-The source code for this article is available [here](https://bitbucket.org/StylingAndroid/palette/src/43265bd89cde041455531813d77551353a449812/?at=Part1).
-
+现在需要在Activity里定义setPalette()方法
