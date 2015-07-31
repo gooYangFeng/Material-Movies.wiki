@@ -35,4 +35,6 @@ Android Material Design新增了一个新的库，可以从bitmap位图取出几
 
 加载调色板的异步任务在onPostExecute()里调用回调的onGenerated()方法，这个方法检查activity还没释放回收时，调用setPalette()把调色板对象设置给activity.
 
-现在需要在Activity里定义setPalette()方法
+现在需要在Activity里定义setPalette()方法.
+
+首先要检查接收到的调色板是否有效（无效则隐藏覆盖在图上的View对象）．然后从图上解出几个颜色．调色板可以搞出若干中颜色，我们可以从中拿出满足特定标准的一个．可获得的颜色有普通，亮色和暗色，分别又可以分为鲜艳的(Vibrant)和柔和的(Muted).
